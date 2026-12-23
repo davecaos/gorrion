@@ -30,9 +30,32 @@ import gorrion/types.{
 }
 
 /// Run all pending migrations in version order.
+///
+/// Each migration has 5 seconds to finish. Use `migrate_with_timeout` for
+/// slower ones.
 pub fn migrate(
   db db: pog.Connection,
   migrations_dir dir: String,
+) -> Result(Nil, MigrationError) {
+  apply_pending(db, dir, runner.apply_migration(db, _))
+}
+
+/// Run all pending migrations in version order, giving each one `timeout`
+/// milliseconds to finish.
+///
+/// `db` must be a pool, not the connection of an open transaction.
+pub fn migrate_with_timeout(
+  db db: pog.Connection,
+  migrations_dir dir: String,
+  timeout timeout: Int,
+) -> Result(Nil, MigrationError) {
+  apply_pending(db, dir, runner.apply_migration_with_timeout(db, _, timeout))
+}
+
+fn apply_pending(
+  db: pog.Connection,
+  dir: String,
+  apply: fn(Migration) -> Result(Nil, MigrationError),
 ) -> Result(Nil, MigrationError) {
   use migrations <- result.try(loader.load_migrations(dir))
   use #(pending, _applied) <- result.try(resolve(db, migrations))
@@ -48,7 +71,7 @@ pub fn migrate(
         <> int.to_string(list.length(pending))
         <> " pending migration(s)...",
       )
-      list.try_fold(pending, Nil, fn(_, m) { runner.apply_migration(db, m) })
+      list.try_each(pending, apply)
     }
   }
 }
