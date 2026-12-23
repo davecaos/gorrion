@@ -75,6 +75,18 @@ pub fn main() {
 
 Runs all pending migrations in version order. Skips migrations already recorded in `_schema_migrations`.
 
+Each migration has 5 seconds to finish. One that takes longer fails with `QueryTimeout` and is rolled back.
+
+### `gorrion.migrate_with_timeout(db:, migrations_dir:, timeout:)`
+
+Like `migrate`, but gives each migration `timeout` milliseconds. Use it for slow migrations, such as large data loads:
+
+```gleam
+gorrion.migrate_with_timeout(db: db, migrations_dir: "migrations", timeout: 600_000)
+```
+
+`db` must be a pool, not the connection of an open transaction.
+
 ### `gorrion.rollback(db:, migrations_dir:)`
 
 Rolls back the most recently applied migration. Executes the `_down.sql` file if it exists, otherwise just removes the tracking record.
@@ -95,6 +107,15 @@ case gorrion.status(db: db, migrations_dir: "migrations") {
   }
   Error(_) -> io.println("Could not read status")
 }
+```
+
+## Running the tests
+
+`gleam test` skips the tests that need Postgres unless `GORRION_TEST_DATABASE_URL` is set. They drop and create `_schema_migrations`, so point it at an empty database:
+
+```sh
+docker run --rm -d -e POSTGRES_PASSWORD=postgres -p 55433:5432 postgres:16-alpine
+GORRION_TEST_DATABASE_URL="postgres://postgres:postgres@127.0.0.1:55433/postgres?sslmode=disable" gleam test
 ```
 
 ## Types

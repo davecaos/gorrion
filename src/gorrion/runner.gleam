@@ -1,5 +1,6 @@
 //// Executes migration SQL within transactions.
 
+import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/int
 import gleam/io
@@ -59,6 +60,31 @@ pub fn apply_migration(
       ))
   }
 }
+
+/// Like `apply_migration`, with `timeout` milliseconds for the whole
+/// transaction instead of 5000.
+pub fn apply_migration_with_timeout(
+  db: pog.Connection,
+  migration: Migration,
+  timeout: Int,
+) -> Result(Nil, MigrationError) {
+  case with_connection(db, timeout, apply_migration(_, migration)) {
+    Ok(applied) -> applied
+    Error(reason) ->
+      Error(MigrationFailed(
+        version: migration.version,
+        name: migration.name,
+        reason: string.inspect(reason),
+      ))
+  }
+}
+
+@external(erlang, "gorrion_ffi", "with_connection")
+fn with_connection(
+  db: pog.Connection,
+  timeout: Int,
+  run: fn(pog.Connection) -> a,
+) -> Result(a, Dynamic)
 
 /// Revert a single migration: execute the down SQL, then remove the record.
 /// If no down SQL was provided (empty string), just removes the tracking record.
